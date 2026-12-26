@@ -8,12 +8,31 @@
 #include "Kismet/KismetRenderingLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
 
+#if ENGINE_MAJOR_VERSION == 5
+#include "SceneView.h"
+#include "SceneViewExtension.h"
+
+namespace
+{
+	class FLandscapeCaptureViewExtension final : public ISceneViewExtension
+	{
+	public:
+		virtual void SetupViewFamily(FSceneViewFamily& InViewFamily) override
+		{
+			// Keep rendering the capture, but skip it in FSkeletalMeshObject::UpdateMinDesiredLODLevel.
+			InViewFamily.SetIsInFocus(false);
+		}
+	};
+}
+#endif
+
 ALandscapeCaptureActor::ALandscapeCaptureActor(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	PrimaryActorTick.bCanEverTick = true;
 	
 	SceneComponent = CreateDefaultSubobject<USceneComponent>("Root");
+	SetRootComponent(SceneComponent);
 	
 	SceneCaptureComponent2D = CreateDefaultSubobject<USceneCaptureComponent2D>("SceneCaptureComponent2D");
 	SceneCaptureComponent2D->SetupAttachment(SceneComponent);
@@ -28,6 +47,11 @@ ALandscapeCaptureActor::ALandscapeCaptureActor(const FObjectInitializer& ObjectI
 	
 #if ENGINE_MAJOR_VERSION == 5
 	SceneCaptureComponent2D->bMainViewFamily = true;
+
+	// SceneViewExtensions stores weak references. Share one stateless extension across landscape captures.
+	static const TSharedRef<ISceneViewExtension, ESPMode::ThreadSafe> CaptureViewExtension =
+		MakeShared<FLandscapeCaptureViewExtension, ESPMode::ThreadSafe>();
+	SceneCaptureComponent2D->SceneViewExtensions.Add(CaptureViewExtension);
 #endif
 }
 
